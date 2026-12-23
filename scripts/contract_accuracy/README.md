@@ -42,7 +42,8 @@ diff -r ~/rows/before ~/rows/after
 ## Limits
 
 - Symbols are parsed on the spot and there is no index, so a rule that reads stored
-  graph edges does nothing here (`unmounted_routes.py` is one).
+  graph edges does nothing here (`unmounted_routes.py` and
+  `extractors/library_calls/` are two).
 - Labels cover the calling side. Routes are not graded, only written by `--dump`.
 - One person made the labels. A label shown to be wrong against the source is
   corrected in `labels.txt`, with the line that shows it in the pull request.

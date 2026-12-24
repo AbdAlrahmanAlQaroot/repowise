@@ -84,8 +84,17 @@ export function buildSearchIndex(graph: Pick<SystemGraph, "nodes">, view: System
   return {
     services: new Fuse(services, options),
     groups: new Fuse(groups, { ...options, keys: options.keys.slice(0, 2) }),
-    resolve: onMap(serviceResolver(graph), view),
+    resolve: onMap(serviceResolver({ nodes: [...graph.nodes, ...servicesOf(view)] }), view),
   };
+}
+
+/** The services a run view names, by repository and path: it can be drawn without the system graph. */
+function servicesOf(view: SystemView) {
+  const ids = view.parts.flatMap((p) => [p.service, ...(p.run?.libraries.map((l) => l.service) ?? [])]);
+  return ids.flatMap((id) => {
+    const [repo, service_path] = id?.split("::") ?? [];
+    return repo && service_path ? [{ repo, service_path }] : [];
+  });
 }
 
 /** The part whose code a file is: the one that runs its service, or the only one that ships it as a library. */

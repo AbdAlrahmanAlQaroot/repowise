@@ -55,6 +55,11 @@ describe("run view model", () => {
     expect(withJob.byService.get("shop::src/orders")?.map((p) => p.id)).toEqual(["orders", "migrate"]);
     const { resolve } = buildSearchIndex(RUN_GRAPH, withJob);
     expect(resolve("shop", "libs/ui/client.ts")).toBe("web");
+    // The run view names its services itself, so a system graph that did not load takes no route away.
+    const alone = { nodes: [], groups: [] };
+    const search = buildSearchIndex(alone, buildRunSystemView(RUN_VIEW, alone));
+    expect(search.resolve("shop", "src/orders/api.py")).toBe("orders");
+    expect(search.resolve("shop", "libs/ui/client.ts")).toBe("web");
   });
 
   it("tells two stores of one name apart by the repository that deploys them", () => {

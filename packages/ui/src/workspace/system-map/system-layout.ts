@@ -26,14 +26,16 @@ export interface LayoutLine {
   id: string;
   from: string;
   to: string;
+  /** Where the arrowheads go; at `to` when not said. */
+  arrows?: "to" | "both" | "none";
 }
 
 export interface SystemLayout {
   width: number;
   height: number;
   boxes: Map<string, { x: number; y: number }>;
-  /** One path per line, left to right; `reversed` when the line points left. */
-  lines: { id: string; path: string; reversed: boolean }[];
+  /** One path per line, left to right, with room left for an arrowhead at the ends that carry one. */
+  lines: { id: string; path: string; startArrow: boolean; endArrow: boolean }[];
 }
 
 /** A line with its left and right end, once every line that closes a loop is turned around. */
@@ -41,7 +43,8 @@ interface Span {
   id: string;
   left: string;
   right: string;
-  reversed: boolean;
+  startArrow: boolean;
+  endArrow: boolean;
 }
 
 /** Turn around the lines that close a loop, so columns exist. */
@@ -63,8 +66,12 @@ function untangle(ids: readonly string[], lines: readonly LayoutLine[]): Span[] 
   // Parts nothing calls first, so a loop is broken where it returns to its start.
   for (const id of [...ids.filter((i) => !called.has(i)), ...ids]) if (!state.has(id)) visit(id);
   return lines.map((l) => {
-    const reversed = back.has(l);
-    return { id: l.id, left: reversed ? l.to : l.from, right: reversed ? l.from : l.to, reversed };
+    const { id, from, to, arrows = "to" } = l;
+    const atFrom = arrows === "both";
+    const atTo = arrows !== "none";
+    return back.has(l)
+      ? { id, left: to, right: from, startArrow: atTo, endArrow: atFrom }
+      : { id, left: from, right: to, startArrow: atFrom, endArrow: atTo };
   });
 }
 
@@ -225,14 +232,14 @@ export function layoutSystem(ids: readonly string[], lines: readonly LayoutLine[
     lines: spans.map((s) => {
       const start = column.get(s.left)!;
       const points: [number, number][] = [
-        [xOf(start) + BOX_WIDTH + (s.reversed ? ARROW : 0), mid(s.left) + leaving.get(s.id)!],
+        [xOf(start) + BOX_WIDTH + (s.startArrow ? ARROW : 0), mid(s.left) + leaving.get(s.id)!],
       ];
       slots.via.get(s.id)!.forEach((slot, i) => {
         const x = xOf(start + 1 + i);
         points.push([x, mid(slot)], [x + BOX_WIDTH, mid(slot)]);
       });
-      points.push([xOf(column.get(s.right)!) - (s.reversed ? 0 : ARROW), mid(s.right) + reaching.get(s.id)!]);
-      return { id: s.id, path: pathOf(points), reversed: s.reversed };
+      points.push([xOf(column.get(s.right)!) - (s.endArrow ? ARROW : 0), mid(s.right) + reaching.get(s.id)!]);
+      return { id: s.id, path: pathOf(points), startArrow: s.startArrow, endArrow: s.endArrow };
     }),
   };
 }

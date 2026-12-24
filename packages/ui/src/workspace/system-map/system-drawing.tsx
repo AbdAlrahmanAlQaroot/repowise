@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { cn } from "../../lib/cn";
 import type { SystemPageCopy } from "./page-copy";
 import { BOX_HEIGHT, BOX_WIDTH, layoutSystem, type LayoutLine, type SystemLayout } from "./system-layout";
-import { linkFrom, linkTo, type SystemLink, type SystemPart, type SystemView } from "./system-view";
+import { countRepos, type SystemLink, type SystemPart, type SystemView } from "./system-view";
 import { linkWords, providesWords } from "./link-words";
 
 interface DrawnLine extends LayoutLine {
@@ -26,7 +26,7 @@ export interface Drawing {
 export function drawSystem(view: SystemView, room: number): Drawing | null {
   const lines = new Map<string, DrawnLine>();
   for (const link of view.links) {
-    const [from, to] = [linkFrom(link), linkTo(link)];
+    const { from, to } = link;
     const id = `${from}->${to}`;
     const line = lines.get(id) ?? { id, from, to, links: [] };
     line.links.push(link);
@@ -35,7 +35,7 @@ export function drawSystem(view: SystemView, room: number): Drawing | null {
   const ends = new Set([...lines.values()].flatMap((l) => [l.from, l.to]));
   const layout = layoutSystem(
     view.parts.filter((p) => ends.has(p.id)).map((p) => p.id),
-    [...lines.values()],
+    [...lines.values()].map((l) => ({ ...l, arrows: arrowsOf(l) })),
     room,
   );
   return layout && { layout, lines };
@@ -43,7 +43,13 @@ export function drawSystem(view: SystemView, room: number): Drawing | null {
 
 /** A line is only likely when every link behind it is. */
 function isLikely(line: DrawnLine): boolean {
-  return line.links.every((l) => l.edges.every((e) => e.match_type === "candidate"));
+  return line.links.every((l) => l.facts.every((f) => f.likely));
+}
+
+/** The line points at `to`, at both ends, or at neither when no link behind it says which way. */
+function arrowsOf(line: DrawnLine): SystemLink["arrows"] {
+  if (line.links.some((l) => l.arrows === "both")) return "both";
+  return line.links.some((l) => l.arrows === "to") ? "to" : "none";
 }
 
 const ARROW = "M0 0L8 4L0 8z";
@@ -81,7 +87,7 @@ function Lines({ drawing: { layout, lines }, selected }: { drawing: Drawing; sel
         <Marker id="system-arrow" color={LINE} />
         <Marker id="system-arrow-on" color={ACCENT} />
       </defs>
-      {layout.lines.map(({ id, path, reversed }) => {
+      {layout.lines.map(({ id, path, startArrow, endArrow }) => {
         const line = lines.get(id)!;
         const on = touches(line, selected);
         const marker = `url(#system-arrow${on ? "-on" : ""})`;
@@ -94,7 +100,8 @@ function Lines({ drawing: { layout, lines }, selected }: { drawing: Drawing; sel
             strokeWidth={on ? 2 : 1.25}
             strokeDasharray={isLikely(line) ? "5 4" : undefined}
             opacity={selected && !on ? 0.25 : 1}
-            {...(reversed ? { markerStart: marker } : { markerEnd: marker })}
+            markerStart={startArrow ? marker : undefined}
+            markerEnd={endArrow ? marker : undefined}
           />
         );
       })}
@@ -123,7 +130,7 @@ export function SystemDrawing({ drawing, view, selected: chosen, onSelect, copy 
         .sort((a, b) => a.x - b.x || a.y - b.y),
     [layout, view],
   );
-  const repos = new Set(boxes.map((b) => b.part.repo)).size;
+  const repos = countRepos(boxes.map((b) => b.part));
 
   // A drawing wider than a narrowed window scrolls in its frame; keep the selected box in it.
   useEffect(() => {
@@ -154,6 +161,8 @@ export function SystemDrawing({ drawing, view, selected: chosen, onSelect, copy 
 }
 
 function boxDetail(part: SystemPart, repos: number, copy: SystemPageCopy): string {
+  if (part.run?.noDeployFile) return copy.noDeployFile;
+  if (!part.repo) return part.run?.what ? `${copy.kind(part.kind)}, ${part.run.what}` : copy.kind(part.kind);
   if (repos > 1 && part.name !== part.repo) return copy.inRepo(part.repo);
   return providesWords(part, copy) || copy.kind(part.kind);
 }
@@ -184,20 +193,27 @@ function Box({ part, kind, style, detail, pressed, faded, onClick }: BoxProps) {
       )}
     >
       <span className={cn("block w-full truncate text-[15px]", faded ? "text-[var(--color-text-secondary)]" : "font-semibold text-[var(--color-text-primary)]")}>{part.name}</span>
-      <span className="block w-full truncate text-xs text-[var(--color-text-secondary)]">{detail}</span>
+      <span className={cn("w-full text-xs text-[var(--color-text-secondary)]", part.run?.noDeployFile ? "line-clamp-2" : "block truncate")}>{detail}</span>
     </button>
   );
 }
 
-/** What the dashes mean, said only when the drawing has some. */
+/** What the dashes and the missing arrow heads mean, said only when the drawing has some. */
 export function DrawingKey({ drawing, copy }: { drawing: Drawing; copy: SystemPageCopy }) {
-  if (![...drawing.lines.values()].some(isLikely)) return null;
+  const lines = [...drawing.lines.values()];
+  const likely = lines.some(isLikely);
+  const key = [
+    { label: copy.exact, shown: likely, dash: undefined },
+    { label: copy.candidate, shown: likely, dash: "5 4" },
+    { label: copy.noDirection, shown: lines.some((l) => arrowsOf(l) === "none"), dash: undefined },
+  ].filter((k) => k.shown);
+  if (!key.length) return null;
   return (
     <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[var(--color-text-secondary)]">
-      {[copy.exact, copy.candidate].map((label, i) => (
+      {key.map(({ label, dash }) => (
         <span key={label} className="inline-flex items-center gap-1.5">
           <svg width="22" height="4" aria-hidden>
-            <path d="M0 2H22" stroke={LINE} strokeWidth="1.5" strokeDasharray={i ? "5 4" : undefined} />
+            <path d="M0 2H22" stroke={LINE} strokeWidth="1.5" strokeDasharray={dash} />
           </svg>
           {label}
         </span>

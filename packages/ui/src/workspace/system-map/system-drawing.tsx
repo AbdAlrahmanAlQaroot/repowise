@@ -155,7 +155,8 @@ export function SystemDrawing({ drawing, view, selected: chosen, onSelect, copy 
             key={part.id}
             part={part}
             kind={copy.kind(part.kind)}
-            style={{ left: x, top: y, minWidth: layout.boxWidth, height: BOX_HEIGHT }}
+            // A focused box may grow to show its name; the last column grows to the left, inside the drawing.
+            style={{ ...(x + 2 * layout.boxWidth > layout.width ? { right: layout.width - x - layout.boxWidth } : { left: x }), top: y, minWidth: layout.boxWidth, height: BOX_HEIGHT }}
             detail={near.get(part.id) ?? boxDetail(part, repos, copy)}
             pressed={part.id === selected}
             faded={selected !== null && part.id !== selected && !near.has(part.id)}

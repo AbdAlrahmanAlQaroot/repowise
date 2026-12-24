@@ -519,6 +519,66 @@ def test_a_partial_fragment_without_a_modifier_takes_the_public_part(tmp_path: P
     assert flags["src/Lib/Pipeline.Sync.cs::Pipeline::Spin"] == ""
 
 
+def test_csharp_types_in_a_namespace_block_are_public_api(tmp_path: Path) -> None:
+    flags = build_files(
+        tmp_path,
+        {
+            "Lib/Lib.csproj": _csproj("<IsPackable>true</IsPackable>"),
+            "Lib/Client.cs": (
+                "namespace Lib.Net\n{\n"
+                "    public partial class Client\n    {\n        public void Send() { }\n"
+                "        public class Options\n        {\n            public void Set() { }\n        }\n"
+                "        class Inner\n        {\n            public void Go() { }\n        }\n    }\n"
+                "    internal class Helper\n    {\n        public void Go() { }\n    }\n}\n"
+            ),
+            # The other fragment writes its namespace as a line.
+            "Lib/Client.More.cs": (
+                "namespace Lib.Net;\npartial class Client\n{\n    public void More() { }\n}\n"
+            ),
+        },
+    )
+    assert {node for node, root in flags.items() if root} == {
+        "Lib/Client.cs::Lib.Net::Client",
+        "Lib/Client.cs::Client::Send",
+        "Lib/Client.cs::Client::Options",
+        "Lib/Client.cs::Options::Set",
+        "Lib/Client.More.cs::Client",
+        "Lib/Client.More.cs::Client::More",
+    }
+
+
+def test_a_partial_type_does_not_publish_its_namesake_in_another_namespace(tmp_path: Path) -> None:
+    flags = build_files(
+        tmp_path,
+        {
+            "Lib/Lib.csproj": _csproj("<IsPackable>true</IsPackable>"),
+            "Lib/One.cs": (
+                "namespace A;\npublic partial class Bridge { }\npublic partial class Client { }\n"
+            ),
+            # ``Bridge`` links the two files.
+            "Lib/Two.cs": (
+                "namespace A {\n partial class Bridge {\n  public void Go() { }\n }\n}\n"
+                "namespace B {\n partial class Client {\n  public void Leak() { }\n }\n}\n"
+            ),
+        },
+    )
+    assert {node for node, root in flags.items() if root} == {
+        "Lib/One.cs::Bridge",
+        "Lib/One.cs::Client",
+        "Lib/Two.cs::A::Bridge",
+        "Lib/Two.cs::Bridge::Go",
+    }
+
+
+def test_namespaces_that_hold_each_other_in_turn_are_read(tmp_path: Path) -> None:
+    source = (
+        "namespace A {\n namespace B { public class InB { } } } "
+        "namespace B { namespace A { public class InA { } }\n}\n"
+    )
+    # On one line the owners of the two are not told apart, so only the end of the walk matters.
+    build_files(tmp_path, {"L/L.csproj": _csproj("<IsPackable>true</IsPackable>"), "L/T.cs": source})
+
+
 def test_partial_fragments_of_an_internal_type_stay_unflagged(tmp_path: Path) -> None:
     flags = build_files(
         tmp_path,

@@ -285,6 +285,13 @@ def test_code_nothing_deploys_can_run_when_it_serves(tmp_path: Path) -> None:
     assert [n["code"] for n in view["notes"]] == ["no_deploy_files", "no_deploy_files"]
 
 
+def test_a_repo_with_nothing_in_the_view_is_named(tmp_path: Path) -> None:
+    files = {"shop/compose.yml": "services:\n  db: {image: 'postgres:16'}\n", "docs/a.md": ""}
+    view = _view(tmp_path, files, {"shop": RepoServices(), "docs": RepoServices()})
+    assert [(n["repo"], n["code"]) for n in view["notes"]] == [("docs", "nothing_found")]
+    assert visible_run_view(view, ["shop"])["notes"] == []
+
+
 def test_workloads_with_an_unreadable_image_are_counted_and_not_listed(tmp_path: Path) -> None:
     chart = (
         "apiVersion: apps/v1\nkind: Deployment\nmetadata: {{name: {name}}}\n"

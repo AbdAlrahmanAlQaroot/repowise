@@ -331,7 +331,7 @@ When the workspace has a run view that finds at least two connected services, th
 
 A service with no connection says "No connection found yet". That is a gap in what was read, not proof that nothing calls it. When nothing was found to or from a service, **If it changes** says it cannot tell instead of counting zero.
 
-The selection is in the URL, so a view can be shared. Links made for the earlier map open the same service or system.
+The selection is in the URL, so a view can be shared. Links made for the earlier map open the same service or system when it is on this one, and the page says so when it is not.
 
 ---
 

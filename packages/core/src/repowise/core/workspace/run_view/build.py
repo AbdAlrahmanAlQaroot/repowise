@@ -612,7 +612,7 @@ class _Builder:
             "services_first": services_first(nodes, edges),
             "nodes": nodes,
             "edges": edges,
-            "notes": self._notes(),
+            "notes": self._notes(repos),
         }
 
     def _edge_row(self, edge: _Edge) -> dict[str, Any]:
@@ -632,13 +632,18 @@ class _Builder:
             **edge.evidence.to_dict(),
         }
 
-    def _notes(self) -> list[dict[str, str | None]]:
+    def _notes(self, repos: Iterable[str]) -> list[dict[str, str | None]]:
         """What the view leaves out. Without a repo, it is about files of any of them."""
         shown = {n.repo for n in self.nodes.values() if n.repo}
         deployed = {n.repo for n in self.nodes.values() if n.basis == "deploy_file"}
         notes: list[dict[str, str | None]] = [
             {"repo": r, "code": "no_deploy_files", "text": f"No deploy file found in {r}"}
             for r in sorted(shown - deployed)
+        ]
+        named = {repo for n in self.nodes.values() for repo in n.repos}
+        notes += [
+            {"repo": r, "code": "nothing_found", "text": f"Nothing that runs was found in {r}"}
+            for r in sorted(set(repos) - named)
         ]
         notes += [
             {

@@ -178,7 +178,7 @@ export async function getWorkspaceRunView(): Promise<RunViewResponse | RunViewUn
   return apiGet<RunViewResponse | RunViewUnavailable>("/api/workspace/run-view");
 }
 
-/** The run view of one repository. There is none when `contracts.in_repo` is off. */
+/** The run view of one repository, also of one in a workspace. There is none when `contracts.in_repo` is off. */
 export async function getRepoRunView(repoId: string): Promise<RunViewResponse | RunViewUnavailable> {
   return apiGet<RunViewResponse | RunViewUnavailable>(`/api/repos/${repoId}/run-view`);
 }

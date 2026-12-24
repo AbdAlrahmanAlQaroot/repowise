@@ -2,6 +2,7 @@
 
 import useSWR from "swr";
 import {
+  getWorkspace,
   getWorkspaceSystemGraph,
   getWorkspaceDiagnostics,
   getWorkspaceGraph,
@@ -85,6 +86,12 @@ const RUN_VIEW_OPTS = { revalidateOnFocus: false, revalidateOnReconnect: false, 
 export function useWorkspaceRunView() {
   const { data, isLoading } = useSWR("workspace:run-view", () => getWorkspaceRunView(), RUN_VIEW_OPTS);
   return { data: data ?? null, isLoading };
+}
+
+/** Whether the server has `repoId` as one repository of a workspace. */
+export function useIsWorkspaceMember(repoId: string): boolean {
+  const { data } = useSWR("workspace:info", () => getWorkspace(), { revalidateOnFocus: false });
+  return Boolean(data?.is_workspace && data.repos.some((r) => r.repo_id === repoId));
 }
 
 /** What runs in one repository. */

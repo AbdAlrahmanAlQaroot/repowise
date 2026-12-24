@@ -807,10 +807,18 @@ const updates = new WebSocket(`wss://${host}/ws/updates`);
     assert set(edges) == {("api", "calls", "web"), ("web", "calls", "live")}
     message = edges["api", "calls", "web"]
     sent_by, sent_to = message["source"], message["target"]
-    [sent] = message["evidence"]
-    assert (sent["repo"], sent["file"], sent["says"]) == ("api", "s.ts", "sends /orders#shipped")
-    [opened] = edges["web", "calls", "live"]["evidence"]
-    assert (opened["repo"], opened["says"]) == ("web", "calls /ws/updates")
+
+    def said(edge: dict[str, Any]) -> list[tuple[str, str, int, str]]:
+        return [(r["repo"], r["file"], r["line"], r["says"]) for r in edge["evidence"]]
+
+    assert said(message) == [
+        ("api", "s.ts", 3, "sends /orders#shipped"),
+        ("web", "c.ts", 3, "receives /orders#shipped"),
+    ]
+    assert said(edges["web", "calls", "live"]) == [
+        ("web", "c.ts", 4, "calls /ws/updates"),
+        ("live", "ws.py", 1, "serves /ws/updates"),
+    ]
     assert view["services_first"]["connections"] == 2
 
     # A request between the same two programs is an edge of its own.
@@ -820,9 +828,9 @@ const updates = new WebSocket(`wss://${host}/ws/updates`);
     view = load_run_view(tmp_path / WORKSPACE_DATA_DIR)
     assert view is not None
     both = [e for e in view["edges"] if (e["source"], e["target"]) == (sent_by, sent_to)]
-    assert {e["protocol"]: e["evidence"][0]["says"] for e in both} == {
-        "http": "calls GET /ping",
-        "socket": "sends /orders#shipped",
+    assert {e["protocol"]: [(r["repo"], r["says"]) for r in e["evidence"]] for e in both} == {
+        "http": [("api", "calls GET /ping"), ("web", "serves GET /ping")],
+        "socket": [("api", "sends /orders#shipped"), ("web", "receives /orders#shipped")],
     }
     assert len({e["id"] for e in both}) == 2
     assert view["services_first"]["connections"] == 2

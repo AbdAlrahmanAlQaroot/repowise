@@ -395,10 +395,7 @@ class _Builder:
             self._first_contract.setdefault((contract.repo, contract.service), contract)
             if _is_message(contract):
                 self._messages.add(normalize_contract_id(contract.contract_id))
-        for contract in store.contracts:
-            if contract.role == "provider" and (provided := provided_id(contract)):
-                service = node_id(contract.repo, contract.service)
-                self._provided[service][contract.contract_type].add(provided)
+        self._collect_provided(store)
         for link in store.contract_links:
             if link.contract_type in _CALLS:
                 self._call(link, ends)
@@ -411,6 +408,21 @@ class _Builder:
             calls_out = contract.role == "consumer" and contract.meta.get("external")
             if calls_out and is_public_host(host):
                 self._outside_call(contract, host)
+
+    def _collect_provided(self, store: ContractStore) -> None:
+        for contract in store.contracts:
+            if contract.role == "provider" and (provided := provided_id(contract)):
+                service = node_id(contract.repo, contract.service)
+                self._provided[service][contract.contract_type].add(provided)
+
+    def _set_provides(self) -> None:
+        """Count on each program what its service provides, once all programs are known."""
+        programs = Counter(n.service_id for n in self.nodes.values() if n.service_id)
+        for node in self.nodes.values():
+            # Which of several programs on one service provides it is not known.
+            if node.service_id and programs[node.service_id] == 1:
+                by_type = self._provided.get(node.service_id, {})
+                node.provides = {kind: len(ids) for kind, ids in sorted(by_type.items())}
 
     def _call(self, link: ContractLink, ends: Mapping[tuple[str, str, str, str], Contract]) -> None:
         contract_id, consumer_file = link.contract_id, link.consumer_file
@@ -580,12 +592,7 @@ class _Builder:
                     **({} if node.id in self._read else {"unread": True}),
                     **({} if node.id in self._written else {"unwritten": True}),
                 }
-        programs = Counter(n.service_id for n in self.nodes.values() if n.service_id)
-        for node in self.nodes.values():
-            # Which of several programs on one service provides it is not known.
-            if node.service_id and programs[node.service_id] == 1:
-                by_type = self._provided.get(node.service_id, {})
-                node.provides = {kind: len(ids) for kind, ids in sorted(by_type.items())}
+        self._set_provides()
         nodes = [
             n.to_dict()
             for n in sorted(self.nodes.values(), key=lambda n: (n.kind, n.repo or "", n.name, n.id))

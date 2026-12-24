@@ -20,9 +20,10 @@ from typing import TYPE_CHECKING, Any
 
 from repowise.core.fsutils import atomic_write_text
 
-from ..repo_index import load_libraries_by_repo, services_or_last
 from .access import services_first, visible_run_view
 from .build import RUN_VIEW_VERSION, build_run_view
+from .member import member_run_view, read_run_view
+from .one_repo import one_repo_store
 
 if TYPE_CHECKING:
     from repowise.core.build_units.services import RepoServices
@@ -53,10 +54,8 @@ async def write_run_view(
     and never fails the caller. The view from before is then removed, as it no
     longer says what the contracts beside it say.
     """
-    services = services_or_last(services_by_repo, repos, store.contracts)
     try:
-        libraries = await load_libraries_by_repo(repos, services)
-        view = build_run_view(store, services, libraries, repos)
+        view = await read_run_view(store, services_by_repo, repos)
         save_run_view(view, folder)
     except Exception:
         _log.warning("Run view not built", exc_info=True)
@@ -84,6 +83,8 @@ __all__ = [
     "RUN_VIEW_VERSION",
     "build_run_view",
     "load_run_view",
+    "member_run_view",
+    "one_repo_store",
     "readable_run_view",
     "save_run_view",
     "services_first",

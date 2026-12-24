@@ -142,7 +142,8 @@ SERVICES_FP_KEY = "services_fp"
 # reads a Go ``NewXClient(`` as gRPC only for an ``XService`` or in a file that
 # imports gRPC or a generated package, names the queue of a two-argument Spring
 # ``convertAndSend``, and refuses a topic named by a Spring ``#{...}`` expression or a
-# Functions ``%Setting%``.
+# Functions ``%Setting%``; names a ``CREATE TABLE`` sqlglot cannot parse by its header
+# (ClickHouse, T-SQL) and reads the tables EF Core migrations leave.
 CONTRACTS_VERSION = 21
 
 #: ``meta["kind"]`` of a topic contract: the destination a broker call names.

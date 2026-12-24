@@ -4,6 +4,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { CrossRepoBlastRadius, ExtractionDiagnostics } from "@repowise-dev/types/workspace";
 import { SystemPage, WHOLE_SYSTEM, type SystemPageState } from "../../src/workspace/system-map";
 import { buildRunSystemView } from "../../src/workspace/system-map/run-view";
+import { linkWords } from "../../src/workspace/system-map/link-words";
+import { SYSTEM_PAGE_COPY } from "../../src/workspace/system-map/page-copy";
+import { drawSystem } from "../../src/workspace/system-map/system-drawing";
 import { buildPartPrompt } from "../../src/workspace/system-map/part-prompt";
 import { answersFor } from "../../src/workspace/system-map/system-view";
 import type { Impact } from "../../src/workspace/system-map/use-impact";
@@ -60,6 +63,23 @@ describe("run view model", () => {
     const search = buildSearchIndex(alone, buildRunSystemView(RUN_VIEW, alone));
     expect(search.resolve("shop", "src/orders/api.py")).toBe("orders");
     expect(search.resolve("shop", "libs/ui/client.ts")).toBe("web");
+  });
+
+  it("draws one line for two protocols one way, and two when a message goes back", () => {
+    const call = RUN_VIEW.edges.find((e) => e.source === "web" && e.kind === "calls")!;
+    const socket = { ...call, id: "socket", protocol: "socket", count: 1 };
+    const withSocket = (edge: typeof call) => buildRunSystemView({ ...RUN_VIEW, edges: [...RUN_VIEW.edges, edge] }, RUN_GRAPH);
+    const between = (v: typeof view) => v.links.filter((l) => l.role === "calls" && [l.user, l.provider].sort().join() === "orders,web");
+
+    const same = between(withSocket(socket));
+    expect(same.map((l) => l.facts.map((f) => f.unit))).toEqual([["http", "socket"]]);
+    expect(linkWords(same[0]!, SYSTEM_PAGE_COPY)).toMatch(/route.*, 1 socket channel$/);
+
+    const back = withSocket({ ...socket, source: "orders", target: "web" });
+    expect(between(back).map((l) => [l.from, l.to])).toEqual([["orders", "web"], ["web", "orders"]]);
+    const { layout } = drawSystem(back, 1200)!;
+    const paths = layout.lines.filter((l) => ["orders->web", "web->orders"].includes(l.id)).map((l) => l.path);
+    expect(new Set(paths).size).toBe(2);
   });
 
   it("tells two stores of one name apart by the repository that deploys them", () => {

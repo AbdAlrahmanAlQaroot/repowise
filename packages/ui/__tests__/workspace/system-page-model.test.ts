@@ -32,7 +32,7 @@ describe("system view", () => {
   );
 
   it("names the repository where a bare name would not say which part it is", () => {
-    expect(view.parts.map((p) => p.label)).toEqual(["alone", "bill / api", "lib", "shop / api", "shop / jobs"]);
+    expect(view.parts.map((p) => p.label)).toEqual(["alone", "bill / api", "jobs", "lib", "shop / api"]);
   });
 
   it("gives every part and system a name of its own, and a folder like src its parent", () => {
@@ -44,7 +44,7 @@ describe("system view", () => {
         [{ id: "linked:1", label: "api" }, { id: "linked:2", label: "api" }, { id: "g3", label: "Shop" }],
       ),
     );
-    expect(parts.map((p) => p.label)).toEqual(["a / api", "b / api", "c / api", "c / x/api", "d / cart/src", "d / web"]);
+    expect(parts.map((p) => p.label)).toEqual(["a / api", "b / api", "c / api", "c / x/api", "cart/src", "web"]);
     expect(parts.find((p) => p.id === "d::cart/src")!.name).toBe("cart/src");
     // The linked systems go by their most used part.
     expect(systems.map((x) => x.label)).toEqual(["Shop", "b / api", "c / api"]);
@@ -162,6 +162,17 @@ describe("system layout", () => {
         expect(inside, `${l.id} through ${id}`).toEqual([]);
       }
     }
+  });
+
+  it("widens the boxes for a long name only as far as the columns leave room", () => {
+    const short = [line("app", "db")];
+    expect(layoutSystem(["app", "db"], short, 1100, 100)!.boxWidth).toBe(BOX_WIDTH);
+    expect(layoutSystem(["app", "db"], short, 1100, 220)!.boxWidth).toBe(220);
+    expect(layoutSystem(["app", "db"], short, 1100, 900)!.boxWidth).toBe(240);
+    const tight = layoutSystem(["app", "db"], short, 460, 900)!;
+    expect(tight.boxWidth).toBeGreaterThan(BOX_WIDTH);
+    expect(tight.boxWidth).toBeLessThan(240);
+    expect(tight.width).toBeLessThanOrEqual(460);
   });
 
   it("stays inside the room it was given, and says so when it cannot", () => {

@@ -145,12 +145,14 @@ export function shownName(n: Named): string {
   return n.service_path.split("/").slice(-2).join("/");
 }
 
-/** The name in running text: with the repository when there are several, and the whole path when that is still taken. */
+/** The name in running text: with the repository when another part has the same name, and the whole path when that is still taken. */
 export function labeller(nodes: readonly Named[]): (n: Named) => string {
   const repos = countRepos(nodes);
+  const named = new Map<string, number>();
+  for (const n of nodes) named.set(shownName(n), (named.get(shownName(n)) ?? 0) + 1);
   const short = (n: Named) => {
     const name = shownName(n);
-    return !n.repo || !n.service_path || n.name === n.repo || repos === 1 ? name : `${n.repo} / ${name}`;
+    return !n.repo || !n.service_path || n.name === n.repo || repos === 1 || named.get(name) === 1 ? name : `${n.repo} / ${name}`;
   };
   const seen = new Map<string, number>();
   for (const n of nodes) seen.set(short(n), (seen.get(short(n)) ?? 0) + 1);

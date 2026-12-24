@@ -8,11 +8,14 @@
  * a drawing fits has to be known before the first paint.
  */
 
+/** A box is as wide as its longest name needs, within these. */
 export const BOX_WIDTH = 188;
+const BOX_MAX = 240;
 export const BOX_HEIGHT = 52;
 const ROW = 70;
-const COLUMN_MIN = 224;
-const COLUMN_MAX = 280;
+/** Room between two columns, for the lines. */
+const GAP_MIN = 36;
+const GAP_MAX = 92;
 const MARGIN_Y = 16;
 /** Room for the selection outline at the sides. */
 const MARGIN_X = 5;
@@ -33,6 +36,7 @@ export interface LayoutLine {
 export interface SystemLayout {
   width: number;
   height: number;
+  boxWidth: number;
   boxes: Map<string, { x: number; y: number }>;
   /** One path per line, left to right, with room left for an arrowhead at the ends that carry one. */
   lines: { id: string; path: string; startArrow: boolean; endArrow: boolean }[];
@@ -201,14 +205,18 @@ function pathOf(points: readonly [number, number][]): string {
   return d;
 }
 
-/** Lay out the boxes that have lines, inside `room` pixels; null when they do not fit at real size. */
-export function layoutSystem(ids: readonly string[], lines: readonly LayoutLine[], room: number): SystemLayout | null {
+/**
+ * Lay out the boxes that have lines, inside `room` pixels; null when they do not
+ * fit at real size. Boxes grow toward `wanted` pixels when the columns leave room.
+ */
+export function layoutSystem(ids: readonly string[], lines: readonly LayoutLine[], room: number, wanted = BOX_WIDTH): SystemLayout | null {
   if (ids.length === 0 || lines.length === 0) return null;
   const spans = untangle(ids, lines);
   const column = columnsOf(ids, spans);
   const gaps = Math.max(...column.values());
-  const inner = room - BOX_WIDTH - 2 * MARGIN_X;
-  if (gaps * COLUMN_MIN > inner) return null;
+  const fits = Math.floor((room - 2 * MARGIN_X - gaps * GAP_MIN) / (gaps + 1));
+  if (fits < BOX_WIDTH) return null;
+  const boxWidth = Math.max(BOX_WIDTH, Math.min(wanted, BOX_MAX, fits));
   const slots = slotsOf(ids, spans, column);
   const tallest = Math.max(...slots.columns.map((c) => c.reduce((sum, id) => sum + slots.size.get(id)!, 0)));
   if (tallest * ROW > DRAWING_MAX_HEIGHT) return null;
@@ -217,7 +225,7 @@ export function layoutSystem(ids: readonly string[], lines: readonly LayoutLine[
   const height = Math.round(spread(rows) * ROW) + BOX_HEIGHT + 2 * MARGIN_Y;
   if (height > DRAWING_MAX_HEIGHT) return null;
 
-  const step = Math.min(COLUMN_MAX, inner / Math.max(1, gaps));
+  const step = Math.min(boxWidth + GAP_MAX, (room - 2 * MARGIN_X - boxWidth) / Math.max(1, gaps));
   const top = Math.min(...rows.values());
   const xOf = (col: number) => Math.round(MARGIN_X + col * step);
   const yOf = (slot: string) => Math.round((rows.get(slot)! - top) * ROW) + MARGIN_Y;
@@ -226,17 +234,18 @@ export function layoutSystem(ids: readonly string[], lines: readonly LayoutLine[
   const leaving = ports(spans, "left", (s) => mid(slots.via.get(s.id)![0] ?? s.right));
   const reaching = ports(spans, "right", (s) => mid(slots.via.get(s.id)!.at(-1) ?? s.left));
   return {
-    width: xOf(gaps) + BOX_WIDTH + MARGIN_X,
+    width: xOf(gaps) + boxWidth + MARGIN_X,
     height,
+    boxWidth,
     boxes: new Map(ids.map((id) => [id, { x: xOf(column.get(id)!), y: yOf(id) }])),
     lines: spans.map((s) => {
       const start = column.get(s.left)!;
       const points: [number, number][] = [
-        [xOf(start) + BOX_WIDTH + (s.startArrow ? ARROW : 0), mid(s.left) + leaving.get(s.id)!],
+        [xOf(start) + boxWidth + (s.startArrow ? ARROW : 0), mid(s.left) + leaving.get(s.id)!],
       ];
       slots.via.get(s.id)!.forEach((slot, i) => {
         const x = xOf(start + 1 + i);
-        points.push([x, mid(slot)], [x + BOX_WIDTH, mid(slot)]);
+        points.push([x, mid(slot)], [x + boxWidth, mid(slot)]);
       });
       points.push([xOf(column.get(s.right)!) - (s.endArrow ? ARROW : 0), mid(s.right) + reaching.get(s.id)!]);
       return { id: s.id, path: pathOf(points), startArrow: s.startArrow, endArrow: s.endArrow };

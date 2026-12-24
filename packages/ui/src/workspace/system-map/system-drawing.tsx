@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { cn } from "../../lib/cn";
 import type { SystemPageCopy } from "./page-copy";
-import { BOX_HEIGHT, BOX_WIDTH, layoutSystem, type LayoutLine, type SystemLayout } from "./system-layout";
+import { BOX_HEIGHT, layoutSystem, type LayoutLine, type SystemLayout } from "./system-layout";
 import { countRepos, type SystemLink, type SystemPart, type SystemView } from "./system-view";
 import { linkWords, providesWords } from "./link-words";
 
@@ -22,6 +22,10 @@ export interface Drawing {
   lines: ReadonlyMap<string, DrawnLine>;
 }
 
+/** Pixels one character of a name takes on average, and the room beside it. */
+const NAME_CHAR = 9;
+const NAME_SIDES = 18;
+
 /** The drawing of every linked part, or null when it does not fit `room` pixels at a readable size. */
 export function drawSystem(view: SystemView, room: number): Drawing | null {
   const lines = new Map<string, DrawnLine>();
@@ -33,10 +37,13 @@ export function drawSystem(view: SystemView, room: number): Drawing | null {
     lines.set(id, line);
   }
   const ends = new Set([...lines.values()].flatMap((l) => [l.from, l.to]));
+  const drawn = view.parts.filter((p) => ends.has(p.id));
+  const longest = Math.max(0, ...drawn.map((p) => p.name.length));
   const layout = layoutSystem(
-    view.parts.filter((p) => ends.has(p.id)).map((p) => p.id),
+    drawn.map((p) => p.id),
     [...lines.values()].map((l) => ({ ...l, arrows: arrowsOf(l) })),
     room,
+    longest * NAME_CHAR + NAME_SIDES,
   );
   return layout && { layout, lines };
 }
@@ -136,7 +143,7 @@ export function SystemDrawing({ drawing, view, selected: chosen, onSelect, copy 
   useEffect(() => {
     const at = selected ? layout.boxes.get(selected) : undefined;
     const box = frame.current;
-    if (at && box) box.scrollLeft = at.x + BOX_WIDTH / 2 - box.clientWidth / 2;
+    if (at && box) box.scrollLeft = at.x + layout.boxWidth / 2 - box.clientWidth / 2;
   }, [selected, layout]);
 
   return (
@@ -148,7 +155,7 @@ export function SystemDrawing({ drawing, view, selected: chosen, onSelect, copy 
             key={part.id}
             part={part}
             kind={copy.kind(part.kind)}
-            style={{ left: x, top: y, width: BOX_WIDTH, height: BOX_HEIGHT }}
+            style={{ left: x, top: y, minWidth: layout.boxWidth, height: BOX_HEIGHT }}
             detail={near.get(part.id) ?? boxDetail(part, repos, copy)}
             pressed={part.id === selected}
             faded={selected !== null && part.id !== selected && !near.has(part.id)}
@@ -187,13 +194,13 @@ function Box({ part, kind, style, detail, pressed, faded, onClick }: BoxProps) {
       title={part.label}
       style={style}
       className={cn(
-        "absolute flex cursor-pointer flex-col justify-center rounded-md border border-[var(--color-border-hover)] bg-[var(--color-bg-surface)] px-2 text-left leading-tight hover:bg-[var(--color-bg-elevated)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus-ring)]",
+        "absolute flex w-0 cursor-pointer flex-col justify-center rounded-md border border-[var(--color-border-hover)] bg-[var(--color-bg-surface)] px-2 text-left leading-tight hover:bg-[var(--color-bg-elevated)] focus-visible:z-10 focus-visible:w-max focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus-ring)]",
         pressed && "outline outline-2 outline-offset-2 outline-[var(--color-accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-[5px] focus-visible:ring-offset-[var(--color-bg-root)] focus-visible:outline-[var(--color-accent-primary)]",
         faded && "border-[var(--color-border-default)] bg-transparent",
       )}
     >
       <span className={cn("block w-full truncate text-[15px]", faded ? "text-[var(--color-text-secondary)]" : "font-semibold text-[var(--color-text-primary)]")}>{part.name}</span>
-      <span className={cn("w-full text-xs text-[var(--color-text-secondary)]", part.run?.noDeployFile ? "line-clamp-2" : "block truncate")}>{detail}</span>
+      <span className={cn("w-0 min-w-full text-xs text-[var(--color-text-secondary)]", part.run?.noDeployFile ? "line-clamp-2" : "block truncate")}>{detail}</span>
     </button>
   );
 }

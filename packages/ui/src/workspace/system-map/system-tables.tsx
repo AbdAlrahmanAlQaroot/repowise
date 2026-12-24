@@ -12,7 +12,7 @@ import { formatNumber } from "../../lib/format";
 import { providesWords } from "./link-words";
 import type { SystemPageCopy } from "./page-copy";
 import { TEXT_LINK, nameList } from "./system-answers";
-import { type SystemGroup, type SystemPart, type SystemView } from "./system-view";
+import { countRepos, type SystemGroup, type SystemPart, type SystemView } from "./system-view";
 
 /** Rows a table lists before "Show all". */
 const TABLE_ROWS = 25;
@@ -108,6 +108,9 @@ export function PartsTable({ title, parts, view, selected, onShow, copy }: Parts
         .sort((a, b) => used(b.near) - used(a.near) || total(b.near) - total(a.near)),
     [parts, near],
   );
+  const repos = useMemo(() => countRepos(view.parts), [view]);
+  /** Which repository a part is in, unless its name says so or there is only one. */
+  const place = (part: SystemPart) => (repos > 1 && part.repo && part.label === part.name && part.name !== part.repo ? copy.inRepo(part.repo) : null);
   const names = (ids: Set<string> | undefined) => (ids?.size ? nameList([...ids], view, copy, CELL_NAMES) : null);
   return (
     <FactTable
@@ -117,7 +120,7 @@ export function PartsTable({ title, parts, view, selected, onShow, copy }: Parts
       rows={rows.map(({ part, near: n }) => ({
         id: part.id,
         name: part.label,
-        detail: [copy.kind(part.kind), part.run?.noDeployFile ? copy.noDeployFile : providesWords(part, copy)].filter(Boolean).join(", "),
+        detail: [copy.kind(part.kind), place(part), part.run?.noDeployFile ? copy.noDeployFile : providesWords(part, copy)].filter(Boolean).join(", "),
         on: part.id === selected,
         onOpen: () => onShow(part.id),
         cells: [names(n?.calledBy), names(n?.calls), names(n?.data)],

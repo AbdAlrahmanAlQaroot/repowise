@@ -88,6 +88,8 @@ export function SystemAnswers(props: SystemAnswersProps) {
     setOpen(next);
     onOpenWith(next.has(partner) ? partner : null);
   };
+  // Known per service, so only the first program of a service says it.
+  const speaks = part.service !== null && view.byService.get(part.service)?.[0]?.id === part.id;
   const unmatched = useMemo(
     () => serviceDiagnostics(props.diagnostics ?? graph.diagnostics, part.service ?? "", serviceResolver(graph)),
     [props.diagnostics, graph, part.service],
@@ -108,7 +110,7 @@ export function SystemAnswers(props: SystemAnswersProps) {
         {asks.calledBy && <Column title={copy.colCalledBy} empty={copy.calledByNone} copy={copy} reach={reach(answers.calledBy)} rows={rows(answers.calledBy, links)} />}
         {asks.calls && (
           <Column title={copy.colCalls} empty={copy.callsNone} copy={copy} reach={reach(answers.calls)} rows={rows(answers.calls, links)}>
-            {unmatched.unmatched > 0 && <p className={NOTE}>{copy.unmatchedCalls(unmatched.unmatched, reasonList(unmatched.unmatchedByReason, copy))}</p>}
+            {speaks && unmatched.unmatched > 0 && <p className={NOTE}>{copy.unmatchedCalls(unmatched.unmatched, reasonList(unmatched.unmatchedByReason, copy))}</p>}
           </Column>
         )}
         {asks.data && (

@@ -43,7 +43,7 @@ export function ServicesView({ repoId, run, switcher }: { repoId: string; run: R
     >
       {/* Always the same words, so that they do not tell what a reader may not see. */}
       {member && (
-        <p className="mb-4 max-w-prose text-xs text-[var(--color-text-secondary)]">
+        <p className="mb-4 text-xs text-[var(--color-text-secondary)]">
           {t.rich("oneRepo", {
             link: (words) => (
               <Link href="/workspace/system-map" className="text-[var(--color-accent-primary)] hover:underline">

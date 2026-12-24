@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { CrossRepoBlastRadius } from "@repowise-dev/types/workspace";
+import type { CrossRepoBlastRadius, ExtractionDiagnostics } from "@repowise-dev/types/workspace";
 import { SystemPage, WHOLE_SYSTEM, type SystemPageState } from "../../src/workspace/system-map";
 import { buildRunSystemView } from "../../src/workspace/system-map/run-view";
 import { buildPartPrompt } from "../../src/workspace/system-map/part-prompt";
@@ -107,6 +107,18 @@ describe("system page over a run view", () => {
     const table = column("Services and what they use");
     expect(table.getByRole("button", { name: "db" })).toBeInTheDocument();
     expect(table.queryByRole("button", { name: "sidecar" })).toBeNull();
+  });
+
+  it("says once which calls of a service matched nothing, on the program that answers calls", () => {
+    const job = { ...RUN_VIEW.nodes.find((n) => n.id === "orders")!, id: "migrate", name: "a-migrate", kind: "job" as const };
+    const diagnostics = { unmatched_consumers: [{ repo: "shop", file_path: "src/orders/api.py", reason: "no_provider" }] } as unknown as ExtractionDiagnostics;
+    const show = (part: string) =>
+      render(<SystemPage graph={RUN_GRAPH} diagnostics={diagnostics} runView={{ ...RUN_VIEW, nodes: [job, ...RUN_VIEW.nodes] }} state={{ ...WHOLE_SYSTEM, part }} onStateChange={() => {}} />);
+    const { unmount } = show("orders");
+    expect(screen.getByText(/1 more call matched nothing/)).toBeInTheDocument();
+    unmount();
+    show("migrate");
+    expect(screen.queryByText(/matched nothing/)).toBeNull();
   });
 
   it("says on its box what a service provides", () => {

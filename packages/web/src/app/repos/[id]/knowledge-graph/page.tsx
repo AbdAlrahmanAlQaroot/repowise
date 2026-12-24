@@ -7,7 +7,7 @@
  * from what the page counts.
  */
 
-import { use, useCallback, useEffect, useRef } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
@@ -16,6 +16,7 @@ import { PageShell } from "@repowise-dev/ui/shared/page-shell";
 import { Segmented } from "@repowise-dev/ui/shared/segmented";
 import { Skeleton } from "@repowise-dev/ui/ui/skeleton";
 import { useUrlParams } from "@/lib/hooks/use-url-params";
+import { useZoomMap } from "@/lib/hooks/use-graph";
 import { useRepoRunView } from "@/lib/hooks/use-workspace";
 import { CodeMap } from "./code-map";
 
@@ -25,6 +26,28 @@ const ServicesView = dynamic(() => import("./services-view").then((m) => m.Servi
 /** Params of each view; a link that names a place in the code opens the code. */
 const CODE_PARAMS = ["focus", "since", "window", "component"];
 const SERVICE_PARAMS = ["node", "with", "system"];
+
+/**
+ * The run view is stored or kept, so it is nearly always here by then. When it
+ * is not, the code graph is asked for beside it, so a repository that opens on
+ * its code does not wait for one and then the other. Not asked for at once, as
+ * it is megabytes that a repository opening on its services does not need.
+ */
+const RUN_VIEW_SOON_MS = 200;
+
+/** Whether `on` has held for `ms`. */
+function useLasts(on: boolean, ms: number): boolean {
+  const [lasted, setLasted] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setTimeout(() => setLasted(true), ms);
+    return () => {
+      clearTimeout(timer);
+      setLasted(false);
+    };
+  }, [on, ms]);
+  return on && lasted;
+}
 
 function Waiting() {
   const t = useTranslations("views.knowledgeGraph");
@@ -41,6 +64,7 @@ export default function KnowledgeGraphPage({ params }: { params: Promise<{ id: s
   const searchParams = useSearchParams();
   const { editParams } = useUrlParams(`/repos/${repoId}/knowledge-graph`);
   const { data: run, isLoading } = useRepoRunView(repoId);
+  useZoomMap(useLasts(isLoading, RUN_VIEW_SOON_MS) ? repoId : null);
 
   const saysCode = searchParams.get("view") === "code";
   const wantsCode = saysCode || CODE_PARAMS.some((key) => searchParams.has(key));

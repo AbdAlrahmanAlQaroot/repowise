@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 import { Suspense } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunView } from "@repowise-dev/types/workspace";
 import KnowledgeGraphPage from "./page";
 
-const at = vi.hoisted(() => ({ query: "", run: null as unknown, loading: false, replace: vi.fn(), push: vi.fn() }));
+const at = vi.hoisted(() => ({ query: "", run: null as unknown, loading: false, replace: vi.fn(), push: vi.fn(), zoomMap: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(at.query),
   useRouter: () => ({ push: at.push, replace: at.replace }),
 }));
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("@/lib/hooks/use-workspace", () => ({ useRepoRunView: () => ({ data: at.run, isLoading: at.loading }) }));
+vi.mock("@/lib/hooks/use-graph", () => ({ useZoomMap: at.zoomMap }));
 vi.mock("./code-map", () => ({ CodeMap: ({ switcher }: { switcher?: React.ReactNode }) => <div>code map{switcher}</div> }));
 vi.mock("./services-view", () => ({ ServicesView: ({ switcher }: { switcher: React.ReactNode }) => <div>services{switcher}</div> }));
 
@@ -32,6 +33,7 @@ describe("the Knowledge Graph's first view", () => {
   beforeEach(() => {
     at.run = null;
     at.loading = false;
+    at.zoomMap.mockClear();
     at.replace.mockClear();
     at.push.mockClear();
   });
@@ -42,6 +44,14 @@ describe("the Knowledge Graph's first view", () => {
     // Loaded on its own, so that a repository without it does not pay for it.
     expect(await screen.findByText("services")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "viewCode" })).toBeTruthy();
+  });
+
+  it("shows its title at once, and asks for the code graph too when the run view takes long", async () => {
+    at.loading = true;
+    await open();
+    expect(screen.getByRole("heading", { name: "title" })).toBeTruthy();
+    expect(at.zoomMap).not.toHaveBeenCalledWith("r1");
+    await waitFor(() => expect(at.zoomMap).toHaveBeenCalledWith("r1"));
   });
 
   // The counts are high on purpose: the page must not judge them itself.

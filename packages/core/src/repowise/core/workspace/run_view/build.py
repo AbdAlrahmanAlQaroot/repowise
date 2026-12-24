@@ -29,7 +29,7 @@ from ..origins import LinkStrategy, match_type_for
 from ..service_names import DeployedWorkload, ServiceNameMap
 from ..service_names.base import image_name
 from ..service_names.images import BROKER, IMAGE_KINDS, STORE
-from ..system_graph import node_id
+from ..system_graph import names_whole_services, node_id, provided_id
 from .access import MIN_ROUTED, services_first
 
 RUN_VIEW_VERSION = 1
@@ -104,6 +104,7 @@ class _Node:
     path: str | None = None
     detail: dict[str, Any] = field(default_factory=dict)
     libraries: tuple[str, ...] = ()
+    provides: dict[str, int] = field(default_factory=dict)
     evidence: _Evidence = field(default_factory=_Evidence)
     marks: dict[str, bool] = field(default_factory=dict)
 
@@ -119,6 +120,7 @@ class _Node:
             "basis": self.basis,
             "detail": {k: v for k, v in self.detail.items() if v},
             "libraries": list(self.libraries),
+            "provides": self.provides,
             **self.evidence.to_dict(),
             **self.marks,
         }
@@ -211,6 +213,8 @@ class _Builder:
         self._first_contract: dict[tuple[str, str | None], Contract] = {}
         #: The ids of the socket messages. Any other socket contract is an endpoint.
         self._messages: set[str] = set()
+        #: What each service provides by contract type, by its system-graph id.
+        self._provided: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
         self._written: set[str] = set()
         self._read: set[str] = set()
 
@@ -391,6 +395,10 @@ class _Builder:
             self._first_contract.setdefault((contract.repo, contract.service), contract)
             if _is_message(contract):
                 self._messages.add(normalize_contract_id(contract.contract_id))
+        for contract in store.contracts:
+            if contract.role == "provider" and (provided := provided_id(contract)):
+                service = node_id(contract.repo, contract.service)
+                self._provided[service][contract.contract_type].add(provided)
         for link in store.contract_links:
             if link.contract_type in _CALLS:
                 self._call(link, ends)
@@ -414,19 +422,23 @@ class _Builder:
             return
         consumer_id = link.consumer_contract_id or contract_id
         end = ends.get((link.consumer_repo, consumer_file, consumer_id, "consumer"))
+        served = ends.get((link.provider_repo, link.provider_file, contract_id, "provider"))
         spoken = _spoken(contract_id)
-        source, target = caller.node, server.node
-        made = (link.consumer_repo, consumer_file, end.line if end else None, f"calls {spoken}")
-        if normalize_contract_id(contract_id) in self._messages:
-            # A message goes from its provider, whichever end opened the socket. The system graph
-            # says who depends on whom, so there the receiver stays the source.
-            source, target = target, source
-            sent = ends.get((link.provider_repo, link.provider_file, contract_id, "provider"))
-            line = sent.line if sent else None
-            made = (link.provider_repo, link.provider_file, line, f"sends {spoken}")
+        # A message goes from its provider, whichever end opened the socket. The system graph
+        # says who depends on whom, so there the receiver stays the source.
+        message = normalize_contract_id(contract_id) in self._messages
+        uses, provides = ("receives", "sends") if message else ("calls", "serves")
+        used = (link.consumer_repo, consumer_file, end.line if end else None, f"{uses} {spoken}")
+        line = served.line if served else None
+        given = (link.provider_repo, link.provider_file, line, f"{provides} {spoken}")
+        source, target = (server.node, caller.node) if message else (caller.node, server.node)
+        made, other = (given, used) if message else (used, given)
         level = _LEVEL[match_type_for(link.strategy) if link.strategy else link.match_type]
         edge = self._edge(source, target, "calls", link.contract_type, "contract")
         edge.add_contract(contract_id, level if caller.sure and server.sure else "guess", made)
+        # A link made from the host alone, or by hand, names no code at the other end.
+        if other[1]:
+            edge.evidence.add(*other)
 
     def _outside_call(self, contract: Contract, host: str) -> None:
         caller = self._program(
@@ -568,6 +580,12 @@ class _Builder:
                     **({} if node.id in self._read else {"unread": True}),
                     **({} if node.id in self._written else {"unwritten": True}),
                 }
+        programs = Counter(n.service_id for n in self.nodes.values() if n.service_id)
+        for node in self.nodes.values():
+            # Which of several programs on one service provides it is not known.
+            if node.service_id and programs[node.service_id] == 1:
+                by_type = self._provided.get(node.service_id, {})
+                node.provides = {kind: len(ids) for kind, ids in sorted(by_type.items())}
         nodes = [
             n.to_dict()
             for n in sorted(self.nodes.values(), key=lambda n: (n.kind, n.repo or "", n.name, n.id))
@@ -601,6 +619,7 @@ class _Builder:
             "protocol": edge.protocol,
             "basis": edge.basis,
             "count": len(edge.contracts),
+            "whole_services": names_whole_services(edge.contracts),
             "level": edge.level,
             "repos": sorted(repos),
             **edge.evidence.to_dict(),
@@ -695,8 +714,9 @@ def _verb(contract: Contract) -> str:
 
 
 def _spoken(contract_id: str) -> str:
-    """``http::GET::/orders`` as ``GET /orders``."""
-    return " ".join(part for part in contract_id.split("::")[1:] if part != "*") or contract_id
+    """``http::GET::/orders`` as ``GET /orders``, a whole gRPC service by its name."""
+    spoken = " ".join(part for part in contract_id.split("::")[1:] if part != "*") or contract_id
+    return spoken.removesuffix("/*") if contract_id.startswith("grpc::") else spoken
 
 
 __all__ = ["MAX_EVIDENCE", "RUN_VIEW_VERSION", "build_run_view", "is_public_host"]

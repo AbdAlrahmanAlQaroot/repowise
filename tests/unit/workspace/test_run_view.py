@@ -168,7 +168,10 @@ def test_a_matched_contract_says_more_than_the_configuration(tmp_path: Path) -> 
         tmp_path,
         {**CODE, "shop/compose.yml": COMPOSE},
         SHOP,
-        [_contract("shop", "web", route, "consumer")],
+        [
+            _contract("shop", "web", route, "consumer"),
+            _contract("shop", "orders", route, "provider"),
+        ],
         [
             _link(route, ("shop", "web"), ("shop", "orders"), strategy="prefix_stripped"),
             _link(route, ("shop", "web"), ("shop", "orders")),
@@ -178,8 +181,40 @@ def test_a_matched_contract_says_more_than_the_configuration(tmp_path: Path) -> 
     assert (call["basis"], call["protocol"], call["count"]) == ("contract", "http", 1)
     assert call["level"] == "unmeasured"  # the best of its links
     assert call["evidence"] == [
-        {"repo": "shop", "file": "web/main.go", "line": 7, "says": "calls GET /orders"}
+        {"repo": "shop", "file": "web/main.go", "line": 7, "says": "calls GET /orders"},
+        {"repo": "shop", "file": "orders/main.go", "line": 7, "says": "serves GET /orders"},
     ]
+
+
+def test_a_program_says_what_its_service_provides_when_it_alone_runs_it(tmp_path: Path) -> None:
+    contracts = [
+        _contract("shop", "web", "grpc::shop.Web/*", "provider"),
+        # A copy of the .proto: not what the program serves.
+        _contract("shop", "web", "grpc::shop.Web/Get", "provider"),
+        _contract("shop", "web", "http::GET::/orders", "consumer"),
+        _contract("shop", "orders", "http::GET::/orders", "provider"),
+    ]
+    compose = {**CODE, "shop/compose.yml": COMPOSE}
+    nodes = _nodes(_view(tmp_path, compose, SHOP, contracts))
+    assert nodes["web"]["provides"] == {"grpc": 1}
+    # The mailer runs the same code, and which of the two serves it is not known.
+    assert nodes["orders"]["provides"] == nodes["mailer"]["provides"] == {}
+
+
+def test_a_link_from_the_host_alone_does_not_say_the_route_is_served(tmp_path: Path) -> None:
+    link = _link("http::GET::/x", ("shop", "web"), ("shop", "orders"), provider_file="")
+    view = _view(tmp_path, {**CODE, "shop/compose.yml": COMPOSE}, SHOP, [], [link])
+    call = _edges(view)[("web", "calls", "orders")]
+    assert [e["says"] for e in call["evidence"]] == ["calls GET /x"]
+
+
+def test_a_whole_grpc_service_is_named_without_its_wildcard(tmp_path: Path) -> None:
+    link = _link("grpc::shop.Orders/*", ("shop", "web"), ("shop", "orders"))
+    view = _view(tmp_path, {**CODE, "shop/compose.yml": COMPOSE}, SHOP, [], [link])
+    call = _edges(view)[("web", "calls", "orders")]
+    says = [e["says"] for e in call["evidence"]]
+    assert says == ["calls shop.Orders", "serves shop.Orders"]
+    assert call["whole_services"]
 
 
 def test_topics_join_the_programs_of_their_code(tmp_path: Path) -> None:
